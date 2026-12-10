@@ -1,1 +1,857 @@
-<h1>Dr. Kaleb Clinic System</h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bahmni-Lite Clinic System</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f7f6;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #0284c7;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary); color: #fff; padding: 12px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 1.1rem; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 0.95rem;
+    }
+    textarea { min-height: 70px; resize: vertical; }
+    button {
+      background: var(--primary); color: #fff; border: none; border-radius: 7px;
+      padding: 9px 14px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: var(--accent); }
+    button.danger { background: var(--danger); }
+    button.ghost { background: #e2e8f0; color: var(--text); }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
+    .tab-btn { white-space: nowrap; background: #e2e8f0; color: var(--text); }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .banner {
+      background: #ecfeff; border: 1px solid #a5f3fc; border-radius: 8px; padding: 10px 12px;
+      margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;
+    }
+    .allergy-alert {
+      background: var(--danger-bg); color: var(--danger); border: 1px solid #fecaca;
+      padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 0.85rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: left; }
+    th { background: #f8fafc; }
+    .status-msg { padding: 8px 12px; border-radius: 7px; margin-bottom: 10px; font-size: 0.9rem; }
+    .ok { background: #dcfce7; color: #166534; }
+    .err { background: #fee2e2; color: #991b1b; }
+    .hidden { display: none; }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Bahmni-Lite Clinic System</h1>
+    <small id="syncStatus">Ready</small>
+  </div>
+  <div id="authControls" class="row-actions hidden">
+    <span id="userEmailLabel" style="font-size:0.85rem;"></span>
+    <button class="ghost" onclick="signOutUser()">Sign Out</button>
+  </div>
+</header>
+
+<div class="container">
+  <div id="msgBox" class="status-msg hidden"></div>
+
+  <!-- LOGIN / CONFIG VIEW -->
+  <div id="loginView" class="card">
+    <h2>Clinic Staff Sign In</h2>
+    <p style="color:var(--muted); font-size:0.9rem;">
+      Enter your Supabase URL, Publishable/Anon Key, and your clinic login credentials.
+    </p>
+    <div class="grid">
+      <div>
+        <label>Supabase Project URL</label>
+        <input id="cfgUrl" type="text" placeholder="https://xxxx.supabase.co" />
+      </div>
+      <div>
+        <label>Supabase Publishable / Anon Key</label>
+        <input id="cfgKey" type="text" placeholder="sb_publishable_... or eyJ..." />
+      </div>
+      <div>
+        <label>Staff Email</label>
+        <input id="loginEmail" type="email" placeholder="doctor@clinic.org" />
+      </div>
+      <div>
+        <label>Password</label>
+        <input id="loginPassword" type="password" placeholder="••••••••" />
+      </div>
+    </div>
+    <div style="margin-top:12px;" class="row-actions">
+      <button onclick="signInClinic()">Sign In & Sync</button>
+    </div>
+  </div>
+
+  <!-- MAIN CLINIC VIEW -->
+  <div id="appView" class="hidden">
+    <!-- Active Patient Banner -->
+    <div class="banner">
+      <div>
+        <strong>Active Patient:</strong> <span id="activePatientText">None selected</span>
+        <span id="activeAllergyBadge" class="allergy-alert hidden"></span>
+      </div>
+      <div class="row-actions">
+        <button class="ghost" onclick="switchTab('queue')">Patient Queue / Register</button>
+        <button class="secondary" onclick="exportAllJSON()">Export Backup (.JSON)</button>
+        <button class="ghost" onclick="exportPatientsCSV()">Export CSV</button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="queue" onclick="switchTab('queue')">1. Queue & Registration</button>
+      <button class="tab-btn" data-tab="vitals" onclick="switchTab('vitals')">2. Triage & Vitals</button>
+      <button class="tab-btn" data-tab="consult" onclick="switchTab('consult')">3. Consultation</button>
+      <button class="tab-btn" data-tab="lab" onclick="switchTab('lab')">4. Lab</button>
+      <button class="tab-btn" data-tab="rx" onclick="switchTab('rx')">5. Pharmacy</button>
+      <button class="tab-btn" data-tab="bill" onclick="switchTab('bill')">6. Billing</button>
+      <button class="tab-btn" data-tab="backup" onclick="switchTab('backup')">Backup & Restore</button>
+    </div>
+
+    <!-- TAB 1: QUEUE & REGISTRATION -->
+    <div id="tab-queue" class="card">
+      <h3>Register New Patient</h3>
+      <div class="grid">
+        <div><label>Full Name *</label><input id="pName" type="text" required /></div>
+        <div>
+          <label>Sex *</label>
+          <select id="pSex"><option value="Male">Male</option><option value="Female">Female</option></select>
+        </div>
+        <div><label>Age (Years)</label><input id="pAge" type="number" min="0" max="130" /></div>
+        <div><label>Phone</label><input id="pPhone" type="tel" /></div>
+        <div><label>Address</label><input id="pAddress" type="text" /></div>
+        <div><label>Emergency Contact</label><input id="pEmergency" type="text" /></div>
+        <div>
+          <label>Blood Group</label>
+          <select id="pBlood">
+            <option value="Unknown">Unknown</option><option>O+</option><option>O-</option>
+            <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+            <option>AB+</option><option>AB-</option>
+          </select>
+        </div>
+        <div><label>Allergies</label><input id="pAllergies" type="text" placeholder="e.g., Penicillin or None" /></div>
+      </div>
+      <div style="margin-top:10px;">
+        <button onclick="registerPatient()">Save Patient & Start Visit</button>
+      </div>
+
+      <hr style="margin:18px 0; border:none; border-top:1px solid var(--border);" />
+      <h3>Registered Patients & Visits</h3>
+      <input id="searchPatient" type="text" placeholder="Search by name, MRN, or phone..." oninput="renderPatients()" style="margin-bottom:10px;" />
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>MRN</th><th>Name</th><th>Sex/Age</th><th>Allergies</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="patientsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 2: TRIAGE & VITALS -->
+    <div id="tab-vitals" class="card hidden">
+      <h3>Triage & Vitals (Active Visit)</h3>
+      <div class="grid">
+        <div>
+          <label>Visit Type</label>
+          <select id="vType"><option>OPD</option><option>Emergency</option><option>Follow-up</option><option>MCH/ANC</option></select>
+        </div>
+        <div>
+          <label>Visit Status</label>
+          <select id="vStatus"><option>Active</option><option>Completed</option></select>
+        </div>
+        <div><label>Chief Complaint *</label><input id="vComplaint" type="text" /></div>
+        <div><label>Temp (°C)</label><input id="vTemp" type="number" step="0.1" /></div>
+        <div><label>BP Systolic</label><input id="vBpSys" type="number" /></div>
+        <div><label>BP Diastolic</label><input id="vBpDia" type="number" /></div>
+        <div><label>Pulse (bpm)</label><input id="vPulse" type="number" /></div>
+        <div><label>Resp Rate (/min)</label><input id="vRr" type="number" /></div>
+        <div><label>SpO2 (%)</label><input id="vSpo2" type="number" /></div>
+        <div><label>Weight (kg)</label><input id="vWeight" type="number" step="0.1" /></div>
+        <div><label>Height (cm)</label><input id="vHeight" type="number" step="0.1" /></div>
+      </div>
+      <div style="margin-top:10px;">
+        <button onclick="saveVisitVitals()">Save Vitals & Visit</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: CONSULTATION -->
+    <div id="tab-consult" class="card hidden">
+      <h3>Clinical Consultation</h3>
+      <div class="grid">
+        <div><label>HPI *</label><textarea id="cHpi"></textarea></div>
+        <div><label>PMH / Meds / Social History</label><textarea id="cPmh"></textarea></div>
+        <div><label>Physical Examination</label><textarea id="cExam"></textarea></div>
+        <div><label>Clinical Plan & Follow-up</label><textarea id="cPlan"></textarea></div>
+      </div>
+      <div class="grid" style="margin-top:10px;">
+        <div><label>Provisional Diagnosis *</label><input id="cDiag" type="text" /></div>
+        <div><label>Secondary Diagnosis</label><input id="cDiag2" type="text" /></div>
+        <div>
+          <label>Disposition</label>
+          <select id="cDisp">
+            <option>Discharged Home</option><option>Admitted</option><option>Referred</option><option>Follow-up</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <button onclick="saveConsultation()">Save Consultation</button>
+      </div>
+    </div>
+
+    <!-- TAB 4: LAB -->
+    <div id="tab-lab" class="card hidden">
+      <h3>Lab Orders & Results</h3>
+      <div class="grid">
+        <div><label>Test Name *</label><input id="lTest" type="text" placeholder="e.g., CBC, Malaria RDT, FBS" /></div>
+        <div>
+          <label>Priority</label>
+          <select id="lPrio"><option>Routine</option><option>STAT</option></select>
+        </div>
+        <div><label>Test Price</label><input id="lPrice" type="number" step="0.01" value="0" /></div>
+      </div>
+      <div style="margin-top:10px;">
+        <button onclick="addLabOrder()">Add Lab Order</button>
+      </div>
+      <div style="overflow-x:auto; margin-top:12px;">
+        <table>
+          <thead>
+            <tr><th>Test</th><th>Priority</th><th>Status</th><th>Result</th><th>Flag</th><th>Price</th><th>Action</th></tr>
+          </thead>
+          <tbody id="labTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 5: PHARMACY -->
+    <div id="tab-rx" class="card hidden">
+      <h3>Pharmacy / Prescriptions</h3>
+      <div class="grid">
+        <div><label>Drug Name & Strength *</label><input id="rxDrug" type="text" placeholder="e.g., Amoxicillin 500 mg" /></div>
+        <div><label>Single Dose *</label><input id="rxDose" type="text" placeholder="e.g., 500 mg" /></div>
+        <div>
+          <label>Route</label>
+          <select id="rxRoute"><option>PO</option><option>IV</option><option>IM</option><option>SC</option><option>Topical</option></select>
+        </div>
+        <div>
+          <label>Frequency</label>
+          <select id="rxFreq"><option>TID</option><option>BID</option><option>OD</option><option>QID</option><option>PRN</option><option>STAT</option></select>
+        </div>
+        <div><label>Duration (Days)</label><input id="rxDays" type="number" min="1" value="5" /></div>
+        <div><label>Total Qty</label><input id="rxQty" type="number" min="1" value="15" /></div>
+        <div><label>Unit Price</label><input id="rxPrice" type="number" step="0.01" value="0" /></div>
+        <div><label>Instructions</label><input id="rxInst" type="text" placeholder="e.g., After meals" /></div>
+      </div>
+      <div style="margin-top:10px;">
+        <button onclick="addPrescription()">Add Prescription</button>
+      </div>
+      <div style="overflow-x:auto; margin-top:12px;">
+        <table>
+          <thead>
+            <tr><th>Drug</th><th>Dose / Freq / Days</th><th>Qty</th><th>Unit Price</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="rxTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 6: BILLING -->
+    <div id="tab-bill" class="card hidden">
+      <h3>Visit Billing & Summary</h3>
+      <div class="grid">
+        <div><label>Consultation Fee</label><input id="bConsult" type="number" step="0.01" value="0" oninput="calcBillTotal()" /></div>
+        <div><label>Lab Total (Auto)</label><input id="bLab" type="number" step="0.01" readonly /></div>
+        <div><label>Pharmacy Total (Auto)</label><input id="bRx" type="number" step="0.01" readonly /></div>
+        <div><label>Procedure / Other Fee</label><input id="bProc" type="number" step="0.01" value="0" oninput="calcBillTotal()" /></div>
+        <div><label>Discount / Waiver</label><input id="bDisc" type="number" step="0.01" value="0" oninput="calcBillTotal()" /></div>
+        <div><label>Grand Total</label><input id="bGrand" type="number" step="0.01" readonly /></div>
+        <div>
+          <label>Payment Status</label>
+          <select id="bStatus"><option>Unpaid</option><option>Paid</option><option>Exempted</option></select>
+        </div>
+        <div>
+          <label>Payment Method</label>
+          <select id="bMethod"><option>Cash</option><option>Telebirr</option><option>Bank Transfer</option><option>Insurance</option></select>
+        </div>
+      </div>
+      <div style="margin-top:10px;" class="row-actions">
+        <button onclick="saveBilling()">Save Bill</button>
+        <button class="secondary" onclick="window.print()">Print / Save PDF Summary</button>
+      </div>
+    </div>
+
+    <!-- TAB 7: BACKUP & RESTORE -->
+    <div id="tab-backup" class="card hidden">
+      <h3>Permanent Local Storage Backup & Restore</h3>
+      <p style="color:var(--muted); font-size:0.9rem;">
+        Export a full <strong>.JSON</strong> backup file to your phone/tablet/PC storage regularly so you never lose patient records.
+      </p>
+      <div class="row-actions">
+        <button class="secondary" onclick="exportAllJSON()">Download Full Backup (.JSON)</button>
+        <button class="ghost" onclick="exportPatientsCSV()">Download Patients Table (.CSV)</button>
+      </div>
+      <hr style="margin:16px 0; border:none; border-top:1px solid var(--border);" />
+      <h4>Restore From Local .JSON Backup</h4>
+      <input id="restoreFileInput" type="file" accept=".json,application/json" style="margin-bottom:10px;" />
+      <button class="danger" onclick="restoreFromJSON()">Restore Backup Into Database</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let sb = null;
+  let state = {
+    patients: [],
+    visits: [],
+    consultations: [],
+    lab_orders: [],
+    prescriptions: [],
+    billing: [],
+    activePatientId: null,
+    activeVisitId: null
+  };
+
+  function showMsg(text, isErr = false) {
+    const box = document.getElementById('msgBox');
+    box.textContent = text;
+    box.className = 'status-msg ' + (isErr ? 'err' : 'ok');
+    box.classList.remove('hidden');
+  }
+
+  function cleanUrl(raw) {
+    let u = (raw || '').trim().replace(/\/+$/, '');
+    if (u.endsWith('/rest/v1')) u = u.slice(0, -8);
+    return u;
+  }
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    const savedUrl = localStorage.getItem('bahmni_sb_url') || '';
+    const savedKey = localStorage.getItem('bahmni_sb_key') || '';
+    document.getElementById('cfgUrl').value = savedUrl;
+    document.getElementById('cfgKey').value = savedKey;
+
+    if (savedUrl && savedKey) {
+      sb = window.supabase.createClient(cleanUrl(savedUrl), savedKey.trim());
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        onAuthenticated(session.user.email);
+      }
+    }
+  });
+
+  async function signInClinic() {
+    const url = cleanUrl(document.getElementById('cfgUrl').value);
+    const key = document.getElementById('cfgKey').value.trim();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+
+    if (!url || !key || !email || !password) {
+      return showMsg('Please fill in URL, API Key, Email, and Password.', true);
+    }
+
+    localStorage.setItem('bahmni_sb_url', url);
+    localStorage.setItem('bahmni_sb_key', key);
+    sb = window.supabase.createClient(url, key);
+
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return showMsg('Sign-in failed: ' + error.message, true);
+    onAuthenticated(data.user.email);
+  }
+
+  async function signOutUser() {
+    if (sb) await sb.auth.signOut();
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('authControls').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+  }
+
+  async function onAuthenticated(email) {
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('appView').classList.remove('hidden');
+    document.getElementById('authControls').classList.remove('hidden');
+    document.getElementById('userEmailLabel').textContent = email;
+    await loadAllData();
+    showMsg('Signed in and synced with clinic database.');
+  }
+
+  async function loadAllData() {
+    document.getElementById('syncStatus').textContent = 'Syncing...';
+    const tables = ['patients', 'visits', 'consultations', 'lab_orders', 'prescriptions', 'billing'];
+    for (const t of tables) {
+      const { data, error } = await sb.from(t).select('*').order('created_at', { ascending: false });
+      if (error) {
+        showMsg(`Error loading ${t}: ${error.message}`, true);
+        continue;
+      }
+      state[t] = data || [];
+    }
+    document.getElementById('syncStatus').textContent = 'Synced online';
+    if (!state.activePatientId && state.patients.length > 0) {
+      selectPatient(state.patients[0].id);
+    } else {
+      renderPatients();
+      updateBanner();
+    }
+  }
+
+  function switchTab(tabName) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+    ['queue', 'vitals', 'consult', 'lab', 'rx', 'bill', 'backup'].forEach(t => {
+      document.getElementById('tab-' + t).classList.toggle('hidden', t !== tabName);
+    });
+    if (tabName === 'vitals') loadVisitForm();
+    if (tabName === 'consult') loadConsultForm();
+    if (tabName === 'lab') renderLabs();
+    if (tabName === 'rx') renderRx();
+    if (tabName === 'bill') loadBillForm();
+  }
+
+  function updateBanner() {
+    const p = state.patients.find(x => x.id === state.activePatientId);
+    const v = state.visits.find(x => x.id === state.activeVisitId);
+    if (!p) {
+      document.getElementById('activePatientText').textContent = 'None selected';
+      document.getElementById('activeAllergyBadge').classList.add('hidden');
+      return;
+    }
+    const vText = v ? ` | Visit: ${v.visit_code} (${v.visit_status})` : ' | No active visit';
+    document.getElementById('activePatientText').textContent =
+      `${p.full_name} (${p.mrn}) — ${p.sex}, ${p.age_years ?? '?'}y${vText}`;
+
+    const badge = document.getElementById('activeAllergyBadge');
+    if (p.allergies && p.allergies.trim() && p.allergies.trim().toLowerCase() !== 'none') {
+      badge.textContent = 'ALLERGY: ' + p.allergies;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  async function registerPatient() {
+    const full_name = document.getElementById('pName').value.trim();
+    const sex = document.getElementById('pSex').value;
+    const ageVal = document.getElementById('pAge').value;
+    if (!full_name) return showMsg('Patient full name is required.', true);
+
+    const mrn = 'MRN-' + Math.floor(100000 + Math.random() * 900000);
+    const { data: pData, error: pErr } = await sb.from('patients').insert([{
+      mrn,
+      full_name,
+      sex,
+      age_years: ageVal ? parseInt(ageVal, 10) : null,
+      phone: document.getElementById('pPhone').value.trim() || null,
+      address: document.getElementById('pAddress').value.trim() || null,
+      emergency_contact: document.getElementById('pEmergency').value.trim() || null,
+      blood_group: document.getElementById('pBlood').value,
+      allergies: document.getElementById('pAllergies').value.trim() || null
+    }]).select().single();
+
+    if (pErr) return showMsg('Error saving patient: ' + pErr.message, true);
+
+    const visit_code = 'VIS-' + Date.now().toString().slice(-6);
+    const { data: vData, error: vErr } = await sb.from('visits').insert([{
+      patient_id: pData.id,
+      visit_code,
+      visit_type: 'OPD',
+      visit_status: 'Active',
+      chief_complaint: 'Initial OPD visit'
+    }]).select().single();
+
+    if (vErr) return showMsg('Patient saved, but visit creation failed: ' + vErr.message, true);
+
+    ['pName', 'pAge', 'pPhone', 'pAddress', 'pEmergency', 'pAllergies'].forEach(id => document.getElementById(id).value = '');
+    await loadAllData();
+    selectPatient(pData.id, vData.id);
+    showMsg(`Registered ${pData.full_name} (${pData.mrn}) and started ${visit_code}.`);
+  }
+
+  function renderPatients() {
+    const q = (document.getElementById('searchPatient').value || '').toLowerCase();
+    const tbody = document.getElementById('patientsTableBody');
+    const filtered = state.patients.filter(p =>
+      (p.full_name || '').toLowerCase().includes(q) ||
+      (p.mrn || '').toLowerCase().includes(q) ||
+      (p.phone || '').toLowerCase().includes(q)
+    );
+    tbody.innerHTML = filtered.map(p => `
+      <tr>
+        <td><strong>${p.mrn}</strong></td>
+        <td>${p.full_name}</td>
+        <td>${p.sex} / ${p.age_years ?? '?'}y</td>
+        <td>${p.allergies || '-'}</td>
+        <td class="row-actions">
+          <button onclick="selectPatient('${p.id}')">Open Chart</button>
+          <button class="ghost" onclick="startNewVisit('${p.id}')">+ New Visit</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function selectPatient(patientId, specificVisitId = null) {
+    state.activePatientId = patientId;
+    const pVisits = state.visits.filter(v => v.patient_id === patientId);
+    if (specificVisitId) {
+      state.activeVisitId = specificVisitId;
+    } else if (pVisits.length > 0) {
+      state.activeVisitId = pVisits[0].id;
+    } else {
+      state.activeVisitId = null;
+    }
+    updateBanner();
+  }
+
+  async function startNewVisit(patientId) {
+    const visit_code = 'VIS-' + Date.now().toString().slice(-6);
+    const { data, error } = await sb.from('visits').insert([{
+      patient_id: patientId,
+      visit_code,
+      visit_type: 'OPD',
+      visit_status: 'Active',
+      chief_complaint: 'Follow-up / New encounter'
+    }]).select().single();
+    if (error) return showMsg('Could not start visit: ' + error.message, true);
+    await loadAllData();
+    selectPatient(patientId, data.id);
+    switchTab('vitals');
+    showMsg('Started new visit ' + visit_code);
+  }
+
+  function ensureVisit() {
+    if (!state.activePatientId || !state.activeVisitId) {
+      showMsg('Please select a patient and active visit first.', true);
+      return false;
+    }
+    return true;
+  }
+
+  function loadVisitForm() {
+    const v = state.visits.find(x => x.id === state.activeVisitId);
+    if (!v) return;
+    document.getElementById('vType').value = v.visit_type || 'OPD';
+    document.getElementById('vStatus').value = v.visit_status || 'Active';
+    document.getElementById('vComplaint').value = v.chief_complaint || '';
+    document.getElementById('vTemp').value = v.temp_c ?? '';
+    document.getElementById('vBpSys').value = v.bp_systolic ?? '';
+    document.getElementById('vBpDia').value = v.bp_diastolic ?? '';
+    document.getElementById('vPulse').value = v.pulse_bpm ?? '';
+    document.getElementById('vRr').value = v.resp_rate ?? '';
+    document.getElementById('vSpo2').value = v.spo2_percent ?? '';
+    document.getElementById('vWeight').value = v.weight_kg ?? '';
+    document.getElementById('vHeight').value = v.height_cm ?? '';
+  }
+
+  async function saveVisitVitals() {
+    if (!ensureVisit()) return;
+    const chief_complaint = document.getElementById('vComplaint').value.trim();
+    if (!chief_complaint) return showMsg('Chief complaint is required.', true);
+
+    const numOrNull = id => {
+      const val = document.getElementById(id).value;
+      return val === '' ? null : Number(val);
+    };
+
+    const { error } = await sb.from('visits').update({
+      visit_type: document.getElementById('vType').value,
+      visit_status: document.getElementById('vStatus').value,
+      chief_complaint,
+      temp_c: numOrNull('vTemp'),
+      bp_systolic: numOrNull('vBpSys'),
+      bp_diastolic: numOrNull('vBpDia'),
+      pulse_bpm: numOrNull('vPulse'),
+      resp_rate: numOrNull('vRr'),
+      spo2_percent: numOrNull('vSpo2'),
+      weight_kg: numOrNull('vWeight'),
+      height_cm: numOrNull('vHeight')
+    }).eq('id', state.activeVisitId);
+
+    if (error) return showMsg('Failed to save vitals: ' + error.message, true);
+    await loadAllData();
+    showMsg('Saved triage & vitals.');
+  }
+
+  function loadConsultForm() {
+    const c = state.consultations.find(x => x.visit_id === state.activeVisitId);
+    document.getElementById('cHpi').value = c?.hpi || '';
+    document.getElementById('cPmh').value = c?.pmh_sh || '';
+    document.getElementById('cExam').value = c?.physical_exam || '';
+    document.getElementById('cDiag').value = c?.provisional_diagnosis || '';
+    document.getElementById('cDiag2').value = c?.secondary_diagnosis || '';
+    document.getElementById('cPlan').value = c?.clinical_plan || '';
+    document.getElementById('cDisp').value = c?.disposition || 'Discharged Home';
+  }
+
+  async function saveConsultation() {
+    if (!ensureVisit()) return;
+    const hpi = document.getElementById('cHpi').value.trim();
+    const provisional_diagnosis = document.getElementById('cDiag').value.trim();
+    if (!hpi || !provisional_diagnosis) return showMsg('HPI and Provisional Diagnosis are required.', true);
+
+    const existing = state.consultations.find(x => x.visit_id === state.activeVisitId);
+    const payload = {
+      visit_id: state.activeVisitId,
+      patient_id: state.activePatientId,
+      hpi,
+      pmh_sh: document.getElementById('cPmh').value.trim() || null,
+      physical_exam: document.getElementById('cExam').value.trim() || null,
+      provisional_diagnosis,
+      secondary_diagnosis: document.getElementById('cDiag2').value.trim() || null,
+      clinical_plan: document.getElementById('cPlan').value.trim() || null,
+      disposition: document.getElementById('cDisp').value
+    };
+
+    const res = existing
+      ? await sb.from('consultations').update(payload).eq('id', existing.id)
+      : await sb.from('consultations').insert([payload]);
+
+    if (res.error) return showMsg('Error saving consultation: ' + res.error.message, true);
+    await loadAllData();
+    showMsg('Consultation saved.');
+  }
+
+  async function addLabOrder() {
+    if (!ensureVisit()) return;
+    const test_name = document.getElementById('lTest').value.trim();
+    if (!test_name) return showMsg('Enter lab test name.', true);
+
+    const { error } = await sb.from('lab_orders').insert([{
+      visit_id: state.activeVisitId,
+      patient_id: state.activePatientId,
+      test_name,
+      priority: document.getElementById('lPrio').value,
+      status: 'Ordered',
+      test_price: Number(document.getElementById('lPrice').value || 0)
+    }]);
+    if (error) return showMsg('Lab order failed: ' + error.message, true);
+    document.getElementById('lTest').value = '';
+    await loadAllData();
+    renderLabs();
+    showMsg('Lab order added.');
+  }
+
+  function renderLabs() {
+    const rows = state.lab_orders.filter(x => x.visit_id === state.activeVisitId);
+    document.getElementById('labTableBody').innerHTML = rows.map(r => `
+      <tr>
+        <td>${r.test_name}</td>
+        <td>${r.priority}</td>
+        <td>${r.status}</td>
+        <td><input id="res-${r.id}" type="text" value="${r.result_value || ''}" placeholder="Result" /></td>
+        <td>
+          <select id="flg-${r.id}">
+            <option ${r.flag === 'Normal' ? 'selected' : ''}>Normal</option>
+            <option ${r.flag === 'High' ? 'selected' : ''}>High</option>
+            <option ${r.flag === 'Low' ? 'selected' : ''}>Low</option>
+            <option ${r.flag === 'Positive' ? 'selected' : ''}>Positive</option>
+            <option ${r.flag === 'Negative' ? 'selected' : ''}>Negative</option>
+          </select>
+        </td>
+        <td>${Number(r.test_price || 0).toFixed(2)}</td>
+        <td><button onclick="saveLabResult('${r.id}')">Save Result</button></td>
+      </tr>
+    `).join('');
+  }
+
+  async function saveLabResult(id) {
+    const result_value = document.getElementById('res-' + id).value.trim();
+    const flag = document.getElementById('flg-' + id).value;
+    const { error } = await sb.from('lab_orders').update({
+      result_value, flag, status: 'Completed'
+    }).eq('id', id);
+    if (error) return showMsg('Result update failed: ' + error.message, true);
+    await loadAllData();
+    renderLabs();
+    showMsg('Lab result saved.');
+  }
+
+  async function addPrescription() {
+    if (!ensureVisit()) return;
+    const drug_name = document.getElementById('rxDrug').value.trim();
+    const dose = document.getElementById('rxDose').value.trim();
+    if (!drug_name || !dose) return showMsg('Drug name and exact dose are required.', true);
+
+    const { error } = await sb.from('prescriptions').insert([{
+      visit_id: state.activeVisitId,
+      patient_id: state.activePatientId,
+      drug_name,
+      dose,
+      route: document.getElementById('rxRoute').value,
+      frequency: document.getElementById('rxFreq').value,
+      duration_days: Number(document.getElementById('rxDays').value || 1),
+      total_quantity: Number(document.getElementById('rxQty').value || 1),
+      unit_price: Number(document.getElementById('rxPrice').value || 0),
+      instructions: document.getElementById('rxInst').value.trim() || null,
+      dispense_status: 'Prescribed'
+    }]);
+    if (error) return showMsg('Prescription failed: ' + error.message, true);
+    ['rxDrug', 'rxDose', 'rxInst'].forEach(id => document.getElementById(id).value = '');
+    await loadAllData();
+    renderRx();
+    showMsg('Prescription added.');
+  }
+
+  function renderRx() {
+    const rows = state.prescriptions.filter(x => x.visit_id === state.activeVisitId);
+    document.getElementById('rxTableBody').innerHTML = rows.map(r => `
+      <tr>
+        <td>${r.drug_name}</td>
+        <td>${r.dose} ${r.route} ${r.frequency} × ${r.duration_days}d</td>
+        <td>${r.total_quantity}</td>
+        <td>${Number(r.unit_price || 0).toFixed(2)}</td>
+        <td>${r.dispense_status}</td>
+        <td><button onclick="markDispensed('${r.id}')">Mark Dispensed</button></td>
+      </tr>
+    `).join('');
+  }
+
+  async function markDispensed(id) {
+    const { error } = await sb.from('prescriptions').update({ dispense_status: 'Dispensed' }).eq('id', id);
+    if (error) return showMsg('Update failed: ' + error.message, true);
+    await loadAllData();
+    renderRx();
+    showMsg('Marked as dispensed.');
+  }
+
+  function loadBillForm() {
+    const labSum = state.lab_orders
+      .filter(x => x.visit_id === state.activeVisitId)
+      .reduce((acc, x) => acc + Number(x.test_price || 0), 0);
+
+    const rxSum = state.prescriptions
+      .filter(x => x.visit_id === state.activeVisitId && x.dispense_status === 'Dispensed')
+      .reduce((acc, x) => acc + Number(x.unit_price || 0) * Number(x.total_quantity || 1), 0);
+
+    const existing = state.billing.find(x => x.visit_id === state.activeVisitId);
+    document.getElementById('bConsult').value = existing?.consultation_fee ?? 0;
+    document.getElementById('bLab').value = labSum.toFixed(2);
+    document.getElementById('bRx').value = rxSum.toFixed(2);
+    document.getElementById('bProc').value = existing?.procedure_other_fee ?? 0;
+    document.getElementById('bDisc').value = existing?.discount_or_waiver ?? 0;
+    document.getElementById('bStatus').value = existing?.payment_status || 'Unpaid';
+    document.getElementById('bMethod').value = existing?.payment_method || 'Cash';
+    calcBillTotal();
+  }
+
+  function calcBillTotal() {
+    const c = Number(document.getElementById('bConsult').value || 0);
+    const l = Number(document.getElementById('bLab').value || 0);
+    const r = Number(document.getElementById('bRx').value || 0);
+    const p = Number(document.getElementById('bProc').value || 0);
+    const d = Number(document.getElementById('bDisc').value || 0);
+    document.getElementById('bGrand').value = Math.max(0, c + l + r + p - d).toFixed(2);
+  }
+
+  async function saveBilling() {
+    if (!ensureVisit()) return;
+    calcBillTotal();
+    const payload = {
+      visit_id: state.activeVisitId,
+      patient_id: state.activePatientId,
+      consultation_fee: Number(document.getElementById('bConsult').value || 0),
+      lab_total: Number(document.getElementById('bLab').value || 0),
+      pharmacy_total: Number(document.getElementById('bRx').value || 0),
+      procedure_other_fee: Number(document.getElementById('bProc').value || 0),
+      discount_or_waiver: Number(document.getElementById('bDisc').value || 0),
+      grand_total: Number(document.getElementById('bGrand').value || 0),
+      payment_status: document.getElementById('bStatus').value,
+      payment_method: document.getElementById('bMethod').value
+    };
+    const existing = state.billing.find(x => x.visit_id === state.activeVisitId);
+    const res = existing
+      ? await sb.from('billing').update(payload).eq('id', existing.id)
+      : await sb.from('billing').insert([payload]);
+
+    if (res.error) return showMsg('Billing save failed: ' + res.error.message, true);
+    await loadAllData();
+    showMsg('Billing record saved.');
+  }
+
+  function downloadFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportAllJSON() {
+    const backup = {
+      exported_at: new Date().toISOString(),
+      patients: state.patients,
+      visits: state.visits,
+      consultations: state.consultations,
+      lab_orders: state.lab_orders,
+      prescriptions: state.prescriptions,
+      billing: state.billing
+    };
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadFile(`bahmni-lite-backup-${stamp}.json`, JSON.stringify(backup, null, 2), 'application/json');
+    showMsg('Downloaded full JSON backup to device storage.');
+  }
+
+  function exportPatientsCSV() {
+    const headers = ['mrn', 'full_name', 'sex', 'age_years', 'phone', 'address', 'blood_group', 'allergies', 'created_at'];
+    const lines = [headers.join(',')];
+    for (const p of state.patients) {
+      lines.push(headers.map(h => `"${String(p[h] ?? '').replace(/"/g, '""')}"`).join(','));
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadFile(`patients-register-${stamp}.csv`, lines.join('\n'), 'text/csv');
+    showMsg('Downloaded patients CSV.');
+  }
+
+  async function restoreFromJSON() {
+    const fileInput = document.getElementById('restoreFileInput');
+    if (!fileInput.files || !fileInput.files[0]) {
+      return showMsg('Choose a .json backup file first.', true);
+    }
+    const text = await fileInput.files[0].text();
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return showMsg('Invalid JSON file.', true);
+    }
+
+    const tables = ['patients', 'visits', 'consultations', 'lab_orders', 'prescriptions', 'billing'];
+    for (const t of tables) {
+      if (Array.isArray(parsed[t]) && parsed[t].length > 0) {
+        const { error } = await sb.from(t).upsert(parsed[t], { onConflict: 'id' });
+        if (error) return showMsg(`Restore error on ${t}: ${error.message}`, true);
+      }
+    }
+    await loadAllData();
+    showMsg('Backup restored successfully!');
+  }
+</script>
+</body>
+</html>
